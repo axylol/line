@@ -10,19 +10,11 @@
 #include <unistd.h>
 #include <stdint.h>
 
+#include "linux.h"
+
 #define LINUX_EPOLL_CTL_ADD 1
 #define LINUX_EPOLL_CTL_DEL 2
 #define LINUX_EPOLL_CTL_MOD 3
-
-#pragma pack(push, 1)
-struct linux_epoll_event
-{
-    uint32_t events;
-    char data[8];
-};
-#pragma pack(pop)
-
-static_assert(sizeof(linux_epoll_event) == 12, "size mismatch");
 
 int epoll_fd_counter = 0;
 int open_dummy_epoll_fd(const char *name)

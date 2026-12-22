@@ -7,7 +7,7 @@
 
 // FIXME: this is a hacky fix for mt4
 #define CUSTOM_STACK
-#define CUSTOM_STACK_SIZE 4194304
+#define CUSTOM_STACK_SIZE 8388608
 
 // Shit slow epoll implementation
 #define SHIT_EPOLL
@@ -19,9 +19,12 @@
 
 // File whitelisting/sandboxing
 #define AGGRESIVE_FILE_CHECK
+#define AGGRESIVE_FILE_CHECK_ERRNO ENOENT
 
 // Debug
 #define SOCKET_DEBUG
 
 // Redirects /tmp to a folder in local directory, useful for 3dx+
 #define ENV_REDIRECTION
+
+//#define USE_MSYS_JMPBUF

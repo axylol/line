@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(linecmake)
+project(linecmake LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,13 +22,17 @@ add_executable(line
     stubs/epoll.cpp
     stubs/fcntl.cpp
     stubs/ioctl.cpp
+    stubs/jmp.cpp
     stubs/libc.cpp
+    stubs/linux.cpp
     stubs/mqueue.cpp
     stubs/netdb.cpp
     stubs/poll.cpp
     stubs/pthread.cpp
+    stubs/ptrace.cpp
     stubs/select.cpp
     stubs/semaphore.cpp
+    stubs/signal.cpp
     stubs/socket.cpp
     stubs/stat.cpp
     stubs/stdio.cpp
@@ -41,4 +45,7 @@ add_executable(line
     MinHook/hook.c
     MinHook/trampoline.c
     MinHook/hde/hde32.c
+    
+    asm/longjmp.s
+    asm/setjmp.s
 )

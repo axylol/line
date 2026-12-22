@@ -7,70 +7,19 @@
 #include "../config.h"
 #include "../whitelist.h"
 
-#pragma pack(push, 1)
-struct linux_stat
-{
-    unsigned long st_dev; // 0
-    unsigned long st_dev_high;
-    char pad[4];            // 8
-    unsigned long st_ino;   // 12
-    unsigned long st_mode;  // 16
-    unsigned long st_nlink; // 20
-    unsigned long st_uid;   // 24
-    unsigned long st_gid;   // 28
-    unsigned long st_rdev;  // 32
-    unsigned long st_rdev_high;
-    char pad2[4];             // 40
-    long st_size;             // 44
-    unsigned long st_blksize; // 48
-    unsigned long st_blocks;  // 52
-    timespec st_atim;         // 56
-    timespec st_mtim;         // 64
-    timespec st_ctim;         // 72
-    char pad3[8];             // 80
-};
-
-struct linux_stat64
-{
-    unsigned long st_dev; // 0
-    unsigned long st_dev_high;
-    char pad[8];            // 8
-    unsigned long st_mode;  // 16
-    unsigned long st_nlink; // 20
-    unsigned long st_uid;   // 24
-    unsigned long st_gid;   // 28
-    unsigned long st_rdev;  // 32
-    unsigned long st_rdev_high;
-    char pad2[4];             // 40
-    long st_size;             // 44
-    long st_size_high;        // 48
-    unsigned long st_blksize; // 52
-    unsigned long st_blocks;  // 56
-    unsigned long st_blocks_high;
-    timespec st_atim;     // 64
-    timespec st_mtim;     // 72
-    timespec st_ctim;     // 80
-    unsigned long st_ino; // 88
-    char pad3[4];
-};
-#pragma pack(pop)
-
-static_assert(sizeof(struct linux_stat) == 88, "size mismatch");
-static_assert(sizeof(struct linux_stat64) == 96, "size mismatch");
+#include "linux.h"
 
 void stat_msys_to_linux(struct stat temp, struct linux_stat *stat_buf)
 {
     memset(stat_buf, 0, sizeof(struct linux_stat));
 
     stat_buf->st_dev = temp.st_dev;
-    stat_buf->st_dev_high = 0;
     stat_buf->st_ino = temp.st_ino;
     stat_buf->st_mode = temp.st_mode;
     stat_buf->st_nlink = temp.st_nlink;
     stat_buf->st_uid = temp.st_uid;
     stat_buf->st_gid = temp.st_gid;
     stat_buf->st_rdev = temp.st_rdev;
-    stat_buf->st_rdev_high = 0;
     stat_buf->st_size = temp.st_size;
     stat_buf->st_blksize = temp.st_blksize;
     stat_buf->st_blocks = temp.st_blocks;
@@ -87,18 +36,14 @@ void stat64_msys_to_linux(struct stat temp, struct linux_stat64 *stat_buf)
     memset(stat_buf, 0, sizeof(struct linux_stat64));
 
     stat_buf->st_dev = temp.st_dev;
-    stat_buf->st_dev_high = 0;
     stat_buf->st_mode = temp.st_mode;
     stat_buf->st_nlink = temp.st_nlink;
     stat_buf->st_uid = temp.st_uid;
     stat_buf->st_gid = temp.st_gid;
     stat_buf->st_rdev = temp.st_rdev;
-    stat_buf->st_rdev_high = 0;
     stat_buf->st_size = temp.st_size;
-    stat_buf->st_size_high = 0;
     stat_buf->st_blksize = temp.st_blksize;
     stat_buf->st_blocks = temp.st_blocks;
-    stat_buf->st_blocks_high = 0;
     stat_buf->st_atim.tv_sec = temp.st_atim.tv_sec;
     stat_buf->st_atim.tv_nsec = temp.st_atim.tv_nsec;
     stat_buf->st_mtim.tv_sec = temp.st_mtim.tv_sec;
@@ -119,7 +64,7 @@ int jmp___xstat(int ver, const char *_path, struct linux_stat *stat_buf)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -145,7 +90,7 @@ int jmp___xstat64(int ver, const char *_path, struct linux_stat64 *stat_buf)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -191,7 +136,7 @@ int jmp___lxstat(int ver, const char *_path, struct linux_stat *stat_buf)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -215,7 +160,7 @@ int jmp___lxstat64(int ver, const char *_path, struct linux_stat64 *stat_buf)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -246,6 +191,14 @@ int jmp_statvfs64(const char *path, void *buf)
     return -1;
 }
 
+int jmp___xmknod(int ver, const char *path, mode_t mode, dev_t *dev)
+{
+    printf("__xmknod stub called\n");
+    
+    errno = ENOSYS;
+    return -1;
+}
+
 Stubs GetStatStubs()
 {
     return {
@@ -257,5 +210,6 @@ Stubs GetStatStubs()
         DEF_STUB(__lxstat64),
         DEF_STUB(fstat),
         DEF_STUB(statvfs64),
+        DEF_STUB(__xmknod)
     };
 }

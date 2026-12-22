@@ -16,7 +16,7 @@ Module *Linker::AddModule(uint8_t *data, size_t data_size, const char *name)
     {
         this->modules.push_back(module);
 
-        printf("[Linker] Loaded module %s\n", name);
+        printf("[Linker] Loaded module %s ID=%d\n", name, module->GetId());
 
         std::vector<Import> imports = module->GetImports();
         for (size_t i = 0; i < imports.size(); i++)
@@ -77,7 +77,7 @@ void Linker::Start()
     printf("[Linker] Doing relocation\n");
 
     this->RelocateAll();
-    
+
     for (size_t i = 0; i < this->modules.size(); i++)
         this->modules[i]->RegisterFrames();
 
@@ -109,6 +109,9 @@ RelocationStatus Linker::Relocate(Module *module, int i, Relocation *rel)
 
     uintptr_t base_address = module->GetBaseAddress();
     uintptr_t rel_address = base_address + rel->offset;
+    
+    if (rel->addend != 0)
+        printf("[Relocate][%s] non zero addend is not handled\n", module->GetName());
 
     switch (rel->type)
     {
@@ -173,6 +176,58 @@ RelocationStatus Linker::Relocate(Module *module, int i, Relocation *rel)
         }
         break;
     }
+    case R_386_TLS_DTPMOD32: {
+        if (!rel->symbol_ptr)
+        {
+            printf("[Relocate][%s] cant find symbol\n", module->GetName());
+            return RelocationStatus::Error;
+        }
+        auto sym = rel->symbol_ptr;
+        
+        SymbolResolver res = SymbolResolver();
+
+        switch (sym->bind)
+        {
+        case STB_LOCAL:
+        {
+            res = SymbolResolver(*sym);
+            break;
+        }
+        case STB_WEAK:
+        case STB_GLOBAL:
+        case STB_LOOS:
+        {
+            res = this->LookupGlobalSymbol(sym->name, rel_address);
+            break;
+        }
+        }
+
+        if (!res.found)
+        {
+            printf("[Relocate][%s] can't find symbol to import %s\n", module->GetName(), sym->name);
+            return RelocationStatus::Error;
+        }
+
+        if (!res.module)  {
+            printf("[Relocate][%s] can't find module from symbol %s\n", module->GetName(), sym->name);
+            return RelocationStatus::Error;
+        }
+
+        uintptr_t value = res.module->GetId();
+        module->MemoryPatch(rel_address, (uintptr_t)&value, sizeof(value));
+        return RelocationStatus::Success;
+    }
+    case R_386_TLS_DTPOFF32: {
+        if (!rel->symbol_ptr)
+        {
+            printf("[Relocate][%s] cant find symbol\n", module->GetName());
+            return RelocationStatus::Error;
+        }
+        auto sym = rel->symbol_ptr;
+        uintptr_t value = sym->value;
+        module->MemoryPatch(rel_address, (uintptr_t)&value, sizeof(value));
+        return RelocationStatus::Success;
+    }
     default:
     {
         printf("[Relocate][%s] unhandled type %d\n", module->GetName(), rel->type);
@@ -231,6 +286,11 @@ void Linker::RelocateAll()
     {
         do_relocation(this->modules[i], ELFIO::R_386_COPY);
     }
+    
+    for (size_t i = 0; i < this->modules.size(); i++)
+        do_relocation(this->modules[i], ELFIO::R_386_TLS_DTPMOD32);
+    for (size_t i = 0; i < this->modules.size(); i++)
+        do_relocation(this->modules[i], ELFIO::R_386_TLS_DTPOFF32);
 }
 
 SymbolResolver Linker::LookupGlobalSymbol(const char *name, uintptr_t isnt)
@@ -239,11 +299,11 @@ SymbolResolver Linker::LookupGlobalSymbol(const char *name, uintptr_t isnt)
 
     void *plugin_ret;
     if (g_plugin->OnResolveSymbol(name, &plugin_ret))
-        return SymbolResolver((uintptr_t)plugin_ret, ELFIO::STB_GLOBAL);
+        return SymbolResolver((uintptr_t)plugin_ret, ELFIO::STB_GLOBAL, NULL);
 
     address = ResolveStub(name);
     if (address)
-        return SymbolResolver(address, ELFIO::STB_GLOBAL);
+        return SymbolResolver(address, ELFIO::STB_GLOBAL, NULL);
 
     // i kinda dont know what im doing
 
@@ -322,6 +382,27 @@ Module *Linker::GetModuleByBaseAddress(uintptr_t baseAddress)
         if (this->modules[i]->GetBaseAddress() == baseAddress)
             return this->modules[i];
     return NULL;
+}
+
+void Linker::SetStartingTls() {
+    std::vector<Module*> modules = {};
+    size_t size = 0;
+    for (size_t i = 0; i < this->modules.size(); i++) {
+        modules.push_back(this->modules[i]);
+        size += this->modules[i]->GetTlsSize();
+    }
+    this->startingTlsModules = modules;
+    this->startingTlsSize = size;
+    
+    printf("[Linker] Starting TLS Size: %d\n", size);
+}
+
+size_t Linker::GetStartingTlsSize() {
+    return this->startingTlsSize;
+}
+
+std::vector<Module*> Linker::GetStartingTlsModules() {
+    return this->startingTlsModules;
 }
 
 Linker *g_linker;

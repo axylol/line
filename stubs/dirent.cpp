@@ -9,31 +9,7 @@
 #include "../config.h"
 #include "../whitelist.h"
 
-typedef int32_t linux_ino_t;
-typedef int32_t linux_off_t;
-typedef int32_t linux_time_t;
-typedef uint32_t linux_syscall_ulong_t;
-typedef int32_t linux_blksize_t;
-typedef int32_t linux_blkcnt_t;
-typedef int32_t linux_dev_t;
-typedef int32_t linux_mode_t;
-typedef int32_t linux_nlink_t;
-typedef int32_t linux_uid_t;
-typedef int32_t linux_gid_t;
-
-#pragma pack(push, 1)
-struct linux_dirent
-{
-    linux_ino_t d_ino;
-    linux_off_t d_off;
-    uint16_t d_reclen;
-    uint8_t d_type;
-    char d_name[256];
-    char pad[1];
-};
-#pragma pack(pop)
-
-static_assert(sizeof(linux_dirent) == 268, "size mismatch");
+#include "linux.h"
 
 DIR *jmp_opendir(const char *_path)
 {
@@ -46,7 +22,7 @@ DIR *jmp_opendir(const char *_path)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return NULL;
     }
 #endif
@@ -86,7 +62,7 @@ int jmp_scandir(const char *_dirp, struct linux_dirent ***namelist, void *filter
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(dirp))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -130,14 +106,43 @@ int jmp_scandir(const char *_dirp, struct linux_dirent ***namelist, void *filter
     return 0;
 }
 
-void jmp_readdir64()
+void *jmp_readdir64()
 {
     printf("readdir64 stub\n");
+    return NULL;
 }
 
-void jmp_readdir64_r()
+int jmp_readdir64_r(DIR *dirp,
+                    struct linux_dirent64 *entry,
+                    struct linux_dirent64 **result)
 {
-    printf("readdir64_r stub\n");
+    struct dirent temp;
+    struct dirent* temp_result = NULL;
+    int ret = readdir_r(dirp, &temp, &temp_result);
+    if (ret != 0)
+    {
+        printf("readdir_r %d %d\n", ret, errno);
+        *result = NULL;
+        return ret;
+    }
+
+    if (temp_result == NULL) {
+        errno = 0;
+
+        *result = NULL;
+        return 0;
+    }
+
+    entry->d_ino = temp.d_ino;
+    entry->d_offset = 0;
+    entry->d_reclen = 0;
+    entry->d_type = temp.d_type;
+    strcpy(entry->d_name, temp.d_name);
+
+    if (result)
+        *result = entry;
+
+    return 0;
 }
 
 int jmp_rmdir(const char *_path)
@@ -150,7 +155,7 @@ int jmp_rmdir(const char *_path)
 #endif
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
     return rmdir(path);
@@ -167,7 +172,7 @@ int jmp_mkdir(const char *_pathname, mode_t mode)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(pathname))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif

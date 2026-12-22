@@ -17,7 +17,7 @@ FILE *jmp_fopen(const char *_filename, const char *mode)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(filename))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return NULL;
     }
 #endif
@@ -40,7 +40,7 @@ FILE *jmp_freopen(const char *_pathname, const char *mode, FILE *stream)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(pathname))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return NULL;
     }
 #endif
@@ -67,7 +67,7 @@ int jmp_remove(const char *_name)
 #endif
     if (!isPathWhitelisted(name))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
     return remove(name);

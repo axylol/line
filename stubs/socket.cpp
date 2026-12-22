@@ -9,6 +9,8 @@
 #include <netinet/tcp.h>
 #include "../config.h"
 
+#include "./linux.h"
+
 int jmp_socket(int domain, int type, int protocol)
 {
 #ifdef SOCKET_DEBUG
@@ -367,33 +369,9 @@ int jmp_getpeername(int sockfd, struct sockaddr *addr,
     return ret;
 }
 
-int convertSendFlags(int f)
-{
-    int flags = 0;
-    if (f & 1)
-        flags |= MSG_OOB;
-    if (f & 2)
-        flags |= MSG_PEEK;
-    if (f & 4)
-        flags |= MSG_DONTROUTE;
-    if (f & 8)
-        flags |= MSG_CTRUNC;
-    if (f & 32)
-        flags |= MSG_TRUNC;
-    if (f & 64)
-        flags |= MSG_DONTWAIT;
-    if (f & 128)
-        flags |= MSG_EOR;
-    if (f & 256)
-        flags |= MSG_WAITALL;
-    if (f & 16384)
-        flags |= MSG_NOSIGNAL;
-    return flags;
-}
-
 ssize_t jmp_sendmsg(int socket, const struct msghdr *message, int flags)
 {
-    int ret = sendmsg(socket, message, convertSendFlags(flags));
+    int ret = sendmsg(socket, message, linux_send_recv_flags_to_msys_send_recv_flags(flags));
     if (ret < 0)
     {
         switch (errno)
@@ -412,7 +390,7 @@ ssize_t jmp_sendmsg(int socket, const struct msghdr *message, int flags)
 
 ssize_t jmp_recvmsg(int socket, struct msghdr *message, int flags)
 {
-    int ret = recvmsg(socket, message, convertSendFlags(flags));
+    int ret = recvmsg(socket, message, linux_send_recv_flags_to_msys_send_recv_flags(flags));
     if (ret < 0)
     {
         switch (errno)
@@ -425,13 +403,15 @@ ssize_t jmp_recvmsg(int socket, struct msghdr *message, int flags)
             break;
         }
         }
+        return ret;
     }
+    message->msg_flags = msys_send_recv_flags_to_linux_send_recv_flags(message->msg_flags);
     return ret;
 }
 
 ssize_t jmp_send(int sockfd, const void *buf, size_t len, int flags)
 {
-    ssize_t ret = send(sockfd, buf, len, convertSendFlags(flags));
+    ssize_t ret = send(sockfd, buf, len, linux_send_recv_flags_to_msys_send_recv_flags(flags));
     if (ret < 0)
     {
         switch (errno)
@@ -450,7 +430,7 @@ ssize_t jmp_send(int sockfd, const void *buf, size_t len, int flags)
 
 ssize_t jmp_recv(int sockfd, void *buf, size_t len, int flags)
 {
-    ssize_t ret = recv(sockfd, buf, len, convertSendFlags(flags));
+    ssize_t ret = recv(sockfd, buf, len, linux_send_recv_flags_to_msys_send_recv_flags(flags));
     if (ret < 0)
     {
         switch (errno)

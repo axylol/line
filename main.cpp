@@ -4,6 +4,7 @@
 #include "config.h"
 #include <inttypes.h>
 #include "plugin.h"
+#include "tls.h"
 #include "whitelist.h"
 #include "windows.h"
 
@@ -20,6 +21,9 @@ void *entrypoint(void *)
 
     InitPathWhitelist();
     printf("[LINE] Initialized Whitelist\n");
+    
+    TlsInit();
+    printf("[LINE] Initialized Tls\n");
 
     g_plugin = new Plugin();
     g_plugin->Initialize(PLUGIN_NAME);
@@ -27,6 +31,9 @@ void *entrypoint(void *)
 
     g_linker = new Linker();
     g_linker->AddModuleFromFile(MODULE_NAME);
+
+    g_linker->SetStartingTls();
+
     g_linker->Start();
 
     return NULL;
@@ -126,19 +133,17 @@ int main(int argc, char *argv[])
 #endif
 
 #ifdef CUSTOM_STACK
-    void *stack = memalign(MEMORY_ALIGN, CUSTOM_STACK_SIZE * 2);
+    void *stack = memalign(MEMORY_ALIGN, CUSTOM_STACK_SIZE);
     if (!stack)
     {
         printf("Error allocating stack\n");
         return 1;
     }
-    memset(stack, 0, CUSTOM_STACK_SIZE * 2);
-
-    void *stackMiddle = (void *)((uintptr_t)stack + CUSTOM_STACK_SIZE);
+    memset(stack, 0, CUSTOM_STACK_SIZE);
 
     pthread_attr_t attr;
     pthread_attr_init(&attr);
-    pthread_attr_setstack(&attr, stackMiddle, CUSTOM_STACK_SIZE);
+    pthread_attr_setstack(&attr, stack, CUSTOM_STACK_SIZE);
     pthread_t thread;
     pthread_create(&thread, &attr, entrypoint, NULL);
     pthread_join(thread, NULL);

@@ -1,38 +1,132 @@
 #include "tls.h"
 #include <unordered_map>
-#include <windows.h>
 #include <iostream>
+#include "linker.h"
 
-// really slow and shitty tls_get_addr implementation
-// it should be fine as long as we dont call it 24/7 since its designed just for exception handling
+pthread_key_t TLS_INFO_KEY;
 
-DWORD tlsSlot = 0;
+#pragma pack(push, 1)
+struct LinuxTcb {
+    char pad[64];
+};
+#pragma pack(pop)
 
-#define TLS_STACK_SIZE 128
-
+struct TlsModuleInfo {
+    void* ptr;
+    void* data_start;
+};
 struct TlsInfo {
-    std::unordered_map<uint32_t, void*> data = {};
+    void* ptr;
+    void* data_start;
+    void* tcb_start; // GS should point to this
+
+    std::unordered_map<uint32_t, TlsModuleInfo*> moduleInfo = {};
 };
 
-void* TlsGetAddr(uint32_t module, uint32_t offset) {
-    TlsInfo* info = (TlsInfo*)TlsGetValue(tlsSlot);
+TlsInfo* TlsGetInfo() {
+    TlsInfo* info = (TlsInfo*)pthread_getspecific(TLS_INFO_KEY);
     if (!info) {
         info = new TlsInfo();
-        TlsSetValue(tlsSlot, info);
+
+        std::vector<Module*> modules = g_linker->GetStartingTlsModules();
+
+        size_t dataSize = 0;
+        for (size_t i = 0; i < modules.size(); i++)
+            dataSize += modules[i]->GetTlsSize();
+            
+        size_t ptrSize = dataSize + sizeof(LinuxTcb);
+        void* ptr = memalign(16, ptrSize);
+        memset(ptr, 0, ptrSize);
+
+        info->ptr = ptr;
+        info->data_start = ptr;
+        info->tcb_start = (void*)((uintptr_t)ptr + dataSize);
+
+        uintptr_t modulePtr = (uintptr_t)ptr;
+        for (size_t i = 0; i < modules.size(); i++) {
+            std::vector<uint8_t> moduleData = modules[i]->GetTlsData();
+            if (moduleData.size() < 1)
+                continue;
+            
+            memcpy((void*)modulePtr, moduleData.data(), moduleData.size());
+
+            TlsModuleInfo* moduleInfo = new TlsModuleInfo();
+            moduleInfo->ptr = NULL;
+            moduleInfo->data_start = (void*)modulePtr;
+            info->moduleInfo[modules[i]->GetId()] = moduleInfo;
+            
+            modulePtr += moduleData.size();
+        }
+
+        pthread_setspecific(TLS_INFO_KEY, info);
+        
+        printf("[TLS] Created TLS thread=%08X size=%d ptr=%08X\n", pthread_self(), dataSize, ptr);
+    }
+    return info;
+}
+
+TlsModuleInfo* TlsGetModuleInfo(uint32_t module) {
+    TlsInfo* info = TlsGetInfo();
+    if (info->moduleInfo.count(module) > 0)
+        return info->moduleInfo[module];
+
+    std::vector<Module*> modules = g_linker->GetModules();
+    for (size_t i = 0; i < modules.size(); i++) {
+        if (modules[i]->GetId() != module)
+            continue;
+        
+        std::vector<uint8_t> data = modules[i]->GetTlsData();
+        if (data.size() < 1) {  
+            printf("[TLS] TlsGetAddr called with module without tls\n");
+            return NULL;
+        }
+
+        void* ptr = memalign(16, data.size());
+        memcpy((void*)ptr, data.data(), data.size());
+
+        TlsModuleInfo* moduleInfo = new TlsModuleInfo();
+        moduleInfo->ptr = ptr;
+        moduleInfo->data_start = ptr;
+        info->moduleInfo[modules[i]->GetId()] = moduleInfo;
+
+        return moduleInfo;
+    }
+    
+    printf("[TLS] TlsGetModuleInfo called with unknown module %d\n", module);
+    return NULL;
+}
+
+void* TlsGetAddr(uint32_t module, uint32_t offset) {
+    printf("[TLS] TlsGetAddr module=%d %d\n", module, offset);
+    return (void*)((uintptr_t)TlsGetModuleInfo(module)->data_start + offset);
+}
+
+extern "C" __declspec(dllexport) void* TlsGetTcbStart() {
+    return TlsGetInfo()->tcb_start;
+}
+
+void tls_destructor_callback(void* pinfo) {
+    TlsInfo* info = (TlsInfo*)pinfo;
+    if (!info)
+        return;
+
+    printf("[TLS] Destroyed TLS thread=%08X\n", pthread_self());
+
+    free(info->ptr);
+    
+    auto it = info->moduleInfo.begin();
+    while (it != info->moduleInfo.end()) {
+        if (it->second->ptr)
+            free(it->second->ptr);
+        delete it->second;
+        it++;
     }
 
-    void* stack;
-    if (info->data.count(module) < 1) {
-        stack = memalign(16, TLS_STACK_SIZE);
-        info->data.insert_or_assign(module, stack);
-    } else {
-        stack = info->data[module];
-    }
-    return (void*)((uintptr_t)stack + offset);
+    delete info;
 }
 
 void TlsInit() {
-    tlsSlot = TlsAlloc();
-    if (tlsSlot == TLS_OUT_OF_INDEXES)
-        printf("[TLS] Error allocating Thread Local Storage\n");
+    int ret = pthread_key_create(&TLS_INFO_KEY, tls_destructor_callback);
+    if (ret != 0)
+        printf("[TLS] Error allocating Thread Local Storage ERR: %d\n", ret);
 }

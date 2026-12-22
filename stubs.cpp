@@ -13,13 +13,16 @@
 #include "stubs/epoll.h"
 #include "stubs/fcntl.h"
 #include "stubs/ioctl.h"
+#include "stubs/jmp.h"
 #include "stubs/libc.h"
 #include "stubs/mqueue.h"
 #include "stubs/netdb.h"
 #include "stubs/poll.h"
 #include "stubs/pthread.h"
+#include "stubs/ptrace.h"
 #include "stubs/select.h"
 #include "stubs/semaphore.h"
+#include "stubs/signal.h"
 #include "stubs/socket.h"
 #include "stubs/stat.h"
 #include "stubs/stdio.h"
@@ -87,13 +90,16 @@ void StubsInit()
     ADD_STUBS(GetEpollStubs());
     ADD_STUBS(GetFcntlStubs());
     ADD_STUBS(GetIoctlStubs());
+    ADD_STUBS(GetJmpStubs());
     ADD_STUBS(GetLibcStubs());
     ADD_STUBS(GetMqueueStubs());
     ADD_STUBS(GetNetdbStubs());
     ADD_STUBS(GetPollStubs());
     ADD_STUBS(GetPthreadStubs());
+    ADD_STUBS(GetPtraceStubs());
     ADD_STUBS(GetSelectStubs());
     ADD_STUBS(GetSemaphoreStubs());
+    ADD_STUBS(GetSignalStubs());
     ADD_STUBS(GetSocketStubs());
     ADD_STUBS(GetStatStubs());
     ADD_STUBS(GetStdioStubs());

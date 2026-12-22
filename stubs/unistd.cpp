@@ -6,6 +6,8 @@
 #include "../config.h"
 #include "../whitelist.h"
 
+#include "./linux.h"
+
 ssize_t jmp_write(int fd, const void *buf, size_t count)
 {
     ssize_t ret = write(fd, buf, count);
@@ -23,7 +25,25 @@ int jmp_ftruncate64(int fd, int64_t length)
     return ftruncate(fd, length);
 }
 
-int64_t jmp_lseek64(int fd, int64_t offset, int whence)
+int jmp_truncate64(const char *_path, int64_t length)
+{
+#ifdef ENV_REDIRECTION
+    char path[PATH_MAX];
+    fixPathIfNeeded(path, _path);
+#else
+    const char *path = _path;
+#endif
+#ifdef AGGRESIVE_FILE_CHECK
+    if (!isPathWhitelisted(path))
+    {
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
+        return -1;
+    }
+#endif
+    return truncate(path, length);
+}
+
+linux_off64_t jmp_lseek64(int fd, linux_off64_t offset, int whence)
 {
     return lseek(fd, offset, whence);
 }
@@ -39,7 +59,7 @@ int jmp_chmod(const char *_path, mode_t mode)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -57,7 +77,7 @@ int jmp_chown(const char *_path, uid_t owner, gid_t group)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(path))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -79,12 +99,12 @@ int jmp_rename(const char *_old, const char *_neww)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(old))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
     if (!isPathWhitelisted(neww))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -105,12 +125,12 @@ int jmp_symlink(const char *_from, const char *_to)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(from))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
     if (!isPathWhitelisted(to))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -131,12 +151,12 @@ int jmp_link(const char *_from, const char *_to)
 #ifdef AGGRESIVE_FILE_CHECK
     if (!isPathWhitelisted(from))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
     if (!isPathWhitelisted(to))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
 #endif
@@ -153,10 +173,50 @@ int jmp_unlink(const char *_name)
 #endif
     if (!isPathWhitelisted(name))
     {
-        errno = EACCES;
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
         return -1;
     }
     return unlink(name);
+}
+
+long jmp_sysconf(int name)
+{
+    switch (name)
+    {
+    case 28:
+        return sysconf(_SC_MQ_PRIO_MAX);
+    case 30:
+        return sysconf(_SC_PAGESIZE);
+    case 68:
+        return sysconf(_SC_THREAD_SAFE_FUNCTIONS);
+    case 83:
+        return sysconf(_SC_NPROCESSORS_CONF);
+    case 84:
+        return sysconf(_SC_NPROCESSORS_ONLN);
+    }
+
+    printf("unhandled sysconf %d\n", name);
+
+    errno = EINVAL;
+    return -1;
+}
+
+int jmp_chdir(const char *_path)
+{
+#ifdef ENV_REDIRECTION
+    char path[PATH_MAX];
+    fixPathIfNeeded(path, _path);
+#else
+    const char *path = _path;
+#endif
+#ifdef AGGRESIVE_FILE_CHECK
+    if (!isPathWhitelisted(path))
+    {
+        errno = AGGRESIVE_FILE_CHECK_ERRNO;
+        return -1;
+    }
+#endif
+    return chdir(path);
 }
 
 Stubs GetUnistdStubs()
@@ -166,6 +226,7 @@ Stubs GetUnistdStubs()
         DEF_STUB(read),
 
         DEF_STUB(ftruncate64),
+        DEF_STUB(truncate64),
         DEF_STUB(lseek64),
 
         DEF_STUB(chmod),
@@ -175,5 +236,9 @@ Stubs GetUnistdStubs()
         DEF_STUB(symlink),
         DEF_STUB(link),
         DEF_STUB(unlink),
+
+        DEF_STUB(sysconf),
+        
+        DEF_STUB(chdir),
     };
 }

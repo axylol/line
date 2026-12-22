@@ -13,7 +13,13 @@
 #include <sys/mman.h>
 #include "../tls.h"
 
+#include "linux.h"
+
 int __libc_single_threaded = 0;
+
+const char* jmp_gnu_get_libc_version() {
+    return "2.2.0"; // TODO
+}
 
 void jmp___libc_start_main(int (*main)(int, char **), int argc, char **ubp_av, void (*init)(void), void (*fini)(void), void (*rtld_fini)(void), void(*stack_end))
 {
@@ -122,13 +128,6 @@ int jmp__IO_getc(FILE *fp)
 int jmp__IO_putc(int c, FILE *fp)
 {
     return putc(c, fp);
-}
-
-int jmp___sigsetjmp(sigjmp_buf env, int savemask)
-{
-    // printf("__sigsetjmp stub called\n");
-    return 0;
-    // return __extension__ ({ sigjmp_buf *_sjbuf = (sigjmp_buf*)&(env); ((*_sjbuf)[(13 * 4)] = savemask, pthread_sigmask (0, 0, (sigset_t *)((*_sjbuf) + ((13 * 4)+1))), setjmp (*_sjbuf)); });
 }
 
 int jmp___popcountsi2(int a)
@@ -250,15 +249,8 @@ _sig_func_ptr jmp___sysv_signal(int signum, _sig_func_ptr handler)
     return SIG_ERR;
 }
 
-struct tls_index
+void* __attribute__((regparm(1))) jmp____tls_get_addr(linux_tls_index *ti)
 {
-    unsigned long int ti_module;
-    unsigned long int ti_offset;
-};
-
-void *jmp____tls_get_addr(tls_index *ti)
-{
-    printf("___tls_get_addr stub called\n");
     return TlsGetAddr(ti->ti_module, ti->ti_offset);
 }
 
@@ -270,15 +262,20 @@ int jmp_syscall(int code, ...)
     return -1;
 }
 
-void jmp___longjmp_chk(jmp_buf env, int val)
-{
-    printf("__longjmp_chk stub called\n");
-    // longjmp(env, val);
-}
-
 void *jmp_mmap64(void *addr, size_t length, int prot, int flags, int fd, int64_t offset)
 {
     return mmap(addr, length, prot, flags, fd, offset);
+}
+
+void *jmp_mremap(void* old_address, size_t old_size, size_t new_size, int flags, ...)
+{
+    printf("mremap stub called\n");
+    return MAP_FAILED;
+}
+
+int jmp_backtrace(void* buffer, int size) {
+    printf("backtrace stub called\n");
+    return 0;
 }
 
 Stubs GetLibcStubs()
@@ -348,7 +345,11 @@ Stubs GetLibcStubs()
         {"stderr", &stderr},
         {"stdin", &stdin},
 
+        {"_IO_2_1_stdout_", stdout},
+
         {"__libc_single_threaded", &__libc_single_threaded},
+
+        DEF_STUB(gnu_get_libc_version),
 
         DEF_STUB(__libc_start_main),
         DEF_STUB(__gmon_start__),
@@ -361,7 +362,7 @@ Stubs GetLibcStubs()
         DEF_STUB(__strtold_internal),
 
         DEF_STUB(__wcstol_internal),
-
+        
         DEF_STUB(_cxa_finalize),
         DEF_STUB(__assert_fail),
 
@@ -374,8 +375,6 @@ Stubs GetLibcStubs()
 
         DEF_STUB(_IO_getc),
         DEF_STUB(_IO_putc),
-
-        DEF_STUB(__sigsetjmp),
 
         {"__umoddi3", (void *)__umoddi3},
         {"__divdi3", (void *)__divdi3},
@@ -409,8 +408,8 @@ Stubs GetLibcStubs()
         DEF_STUB(___tls_get_addr),
         DEF_STUB(syscall),
 
-        DEF_STUB(__longjmp_chk),
-
         DEF_STUB(mmap64),
+        DEF_STUB(mremap),
+        DEF_STUB(backtrace),
     };
 }

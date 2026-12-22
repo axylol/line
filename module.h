@@ -26,6 +26,8 @@ struct Relocation
 class Module
 {
 private:
+    uint32_t id;
+
     char name[1024];
     char path[1024];
 
@@ -55,6 +57,8 @@ private:
     std::vector<Relocation> relocations = {};
     std::vector<Symbol> symbols_exported = {};
 
+    std::vector<uint8_t> tls_data = {};
+
     bool failed = false;
 public:
     Module(uint8_t *data, size_t data_size, const char *name);
@@ -63,6 +67,10 @@ public:
 
     void CallInit(size_t args, void *argp, void *param);
     void CallEntry();
+
+    uint32_t GetId() {
+        return this->id;
+    }
 
     const char *GetName()
     {
@@ -112,5 +120,12 @@ public:
 
     uint32_t GetLoadSize() {
         return this->load_size;
+    }
+
+    std::vector<uint8_t> GetTlsData() {
+        return this->tls_data;
+    }
+    size_t GetTlsSize() {
+        return this->tls_data.size();
     }
 };

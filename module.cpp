@@ -9,8 +9,13 @@
 #include "windows.h"
 #include <dlfcn.h>
 
+uint32_t g_moduleId = 1;
+
 Module::Module(uint8_t *data, size_t data_size, const char *name)
 {
+    // assuming module isnt being called
+    this->id = g_moduleId++;
+
     strcpy(this->name, name);
     strcpy(this->path, name);
 
@@ -18,9 +23,9 @@ Module::Module(uint8_t *data, size_t data_size, const char *name)
 }
 
 void (__cdecl* real___register_frame_info_bases)(const void *begin, void *ob, void *tbase, void *dbase) = 0;
-void __register_frame_info_bases (const void *begin, void *ob, void *tbase, void *dbase) {
+void __register_frame_info_bases(const void *begin, void *ob, void *tbase, void *dbase) {
     if (!real___register_frame_info_bases) {
-        void* gcc_s = dlopen("msys-gcc_s-1.dll", 0);
+        void* gcc_s = dlopen("msys-gcc_s-1.dll", 0 /*RTLD_DEFAULT*/);
         *(void**)&real___register_frame_info_bases = dlsym(gcc_s, "__register_frame_info_bases");
     }
     real___register_frame_info_bases(begin, ob, tbase, dbase);
@@ -82,8 +87,15 @@ void Module::Parse(uint8_t *data, size_t data_size)
             size_t aligned_size = seg->get_align() != 0 ? (seg->get_memory_size() + (seg->get_align() - 1)) & ~(seg->get_align() - 1)
                                                         : seg->get_memory_size();
 
-            printf("[Module][%s] TLS IS NOT IMPLEMENTED YET mem size = %d file size = %d\n", this->name, aligned_size, seg->get_file_size());
+            std::vector<uint8_t> data = {};
+            data.resize(aligned_size);
 
+            memset(data.data(), 0, aligned_size);
+
+            if (seg->get_file_size() > 0)
+                memcpy(data.data(), seg->get_data(), seg->get_file_size());
+
+            this->tls_data = data;
             break;
         }
         }
@@ -246,6 +258,8 @@ void Module::Parse(uint8_t *data, size_t data_size)
                 }
 
                 sym.address = this->base_address + symbol_value;
+
+                sym.module = this;
 
                 this->symbols.push_back(sym);
             }

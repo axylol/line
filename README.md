@@ -20,5 +20,5 @@ cmake --build .
 ```
 
 ## Special Thanks
-- BroGamer for exception handling support
+- vixen for exception handling support
 - doomer for mental support & testing
