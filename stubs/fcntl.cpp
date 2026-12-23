@@ -17,13 +17,15 @@ int jmp_fcntl(int fd, int op, ...)
     switch (op)
     {
     case 1:
-    {
         return fcntl(fd, F_GETFD);
-    }
     case 2:
     {
-        op = F_SETFD;
-        break;
+        va_list arg;
+        va_start(arg, op);
+        int flags = va_arg(arg, int);
+        va_end(arg);
+
+        return fcntl(fd, F_SETFD, flags);
     }
     case 3:
     {
@@ -55,6 +57,10 @@ int jmp_fcntl(int fd, int op, ...)
         va_end(arg);
 
         struct flock temp;
+        memset(&temp, 0, sizeof(temp));
+        temp.l_type = linux_flktype_to_msys_flktype(fl->l_type);
+        temp.l_whence = fl->l_whence;
+
         int ret = fcntl(fd, F_GETLK, &temp);
         if (ret < 0)
             return ret;
@@ -86,14 +92,14 @@ int jmp_fcntl(int fd, int op, ...)
     }
     case 8:
     {
-        op = F_SETOWN;
-        break;
+        va_list arg;
+        va_start(arg, op);
+        int id = va_arg(arg, int);
+        va_end(arg);
+        return fcntl(fd, F_SETOWN, id);
     }
     case 9:
-    {
-        op = F_GETOWN;
-        break;
-    }
+        return fcntl(fd, F_GETOWN);
     case 12: // F_GETLK64
     {
         va_list arg;
@@ -102,6 +108,10 @@ int jmp_fcntl(int fd, int op, ...)
         va_end(arg);
 
         struct flock temp;
+        memset(&temp, 0, sizeof(temp));
+        temp.l_type = linux_flktype_to_msys_flktype(fl->l_type);
+        temp.l_whence = fl->l_whence;
+
         int ret = fcntl(fd, F_GETLK, &temp);
         if (ret < 0)
             return ret;
@@ -134,14 +144,13 @@ int jmp_fcntl(int fd, int op, ...)
     default:
     {
         printf("Untranslated fcntl %d\n", op);
-        break;
-    }
-    }
 
-    int ret = fcntl(fd, op);
-    if (ret == -1)
-        printf("fcntl error %d %d\n", op, errno);
-    return ret;
+        int ret = fcntl(fd, op);
+        if (ret == -1)
+            printf("fcntl error %d %d\n", op, errno);
+        return ret;
+    }
+    }
 }
 
 int jmp_open(const char *_file, int oflag, ...)

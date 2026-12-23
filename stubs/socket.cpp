@@ -420,7 +420,7 @@ ssize_t jmp_send(int sockfd, const void *buf, size_t len, int flags)
             break;
         default:
         {
-            printf("send error socket=%d len=%d errno=%d\n", socket, len, errno);
+            printf("send error socket=%d len=%d errno=%d\n", sockfd, len, errno);
             break;
         }
         }
@@ -439,7 +439,7 @@ ssize_t jmp_recv(int sockfd, void *buf, size_t len, int flags)
             break;
         default:
         {
-            printf("recv error socket=%d len=%d errno=%d\n", socket, len, errno);
+            printf("recv error socket=%d len=%d errno=%d\n", sockfd, len, errno);
             break;
         }
         }

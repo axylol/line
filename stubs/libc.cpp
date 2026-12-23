@@ -23,7 +23,7 @@ const char* jmp_gnu_get_libc_version() {
 
 void jmp___libc_start_main(int (*main)(int, char **), int argc, char **ubp_av, void (*init)(void), void (*fini)(void), void (*rtld_fini)(void), void(*stack_end))
 {
-    char *argv[] = {(char *)"./main"};
+    char *argv[] = {(char *)"./main", NULL};
 
     if (init)
         init();
